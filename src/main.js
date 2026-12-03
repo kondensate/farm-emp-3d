@@ -56,6 +56,7 @@ class FarmGame {
     this.createWorld();
     this.createPlayer();
     this.createLights();
+    this.createSkyDome();
     this.createUI();
     this.bindInput();
     this.restoreCrops();
@@ -800,6 +801,29 @@ class FarmGame {
     const fill = new THREE.DirectionalLight(0xd5edff, .42); fill.position.set(25, 18, -28); this.scene.add(fill);
   }
 
+  createSkyDome() {
+    // Smooth gradient sky and warm sunlight, with no external skybox assets.
+    const geo=new THREE.SphereGeometry(185,48,28);
+    const pos=geo.attributes.position,colors=[];
+    const horizon=new THREE.Color(0xd0edf0),upper=new THREE.Color(0x65b5e7),zenith=new THREE.Color(0x3c8fc9);
+    for(let i=0;i<pos.count;i++){
+      const y=pos.getY(i)/185;
+      const t=THREE.MathUtils.clamp((y+.05)/.7,0,1);
+      const c=new THREE.Color();
+      if(t<.48)c.copy(horizon).lerp(upper,t/.48);
+      else c.copy(upper).lerp(zenith,(t-.48)/.52);
+      const glow=Math.exp(-Math.pow((y-.16)*5,2))*.08;
+      c.lerp(new THREE.Color(0xffe7bd),glow);
+      colors.push(c.r,c.g,c.b);
+    }
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    this.skyDome=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,depthWrite:false,fog:false}));
+    this.skyDome.frustumCulled=false;this.skyDome.renderOrder=-10;this.scene.add(this.skyDome);
+    this.sunDisc=new THREE.Mesh(new THREE.SphereGeometry(3.1,20,16),new THREE.MeshBasicMaterial({color:0xfff0cc,toneMapped:false}));
+    this.sunGlow=new THREE.Mesh(new THREE.SphereGeometry(7.5,20,16),new THREE.MeshBasicMaterial({color:0xffe2a8,transparent:true,opacity:.18,depthWrite:false}));
+    this.scene.add(this.sunDisc,this.sunGlow);
+  }
+
   restoreCrops() {
     for(const crop of this.state.crops) this.createCropMesh(crop);
   }
@@ -1121,6 +1145,11 @@ class FarmGame {
     this.sun.color.setHSL(.105 + daylight * .005, .55, .72);
     const sky=new THREE.Color().setHSL(.56,.5,.28+daylight*.32);this.scene.background=sky;this.scene.fog.color.copy(sky);
     this.sun.position.set(-35*Math.cos(this.dayTime*Math.PI*2),25+daylight*45,25*Math.sin(this.dayTime*Math.PI*2));
+    if(this.sunDisc&&this.sunGlow){
+      const sunDirection=this.sun.position.clone().normalize().multiplyScalar(155);
+      this.sunDisc.position.copy(sunDirection);
+      this.sunGlow.position.copy(sunDirection);
+    }
     this.clouds.forEach(c=>{c.position.x+=dt*.35;if(c.position.x>90)c.position.x=-90;});
     this.animalMeshes.forEach(a=>{
       a.phase += dt;
