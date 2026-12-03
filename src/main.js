@@ -35,7 +35,6 @@ class FarmGame {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9bd5f2);
     this.scene.fog = new THREE.Fog(0xc8e6c0, 68, 175);
-    this.createSurfaceMaterials();
     this.clock = new THREE.Clock();
     this.keys = {};
     this.move = { x: 0, z: 0 };
@@ -53,6 +52,7 @@ class FarmGame {
     this.dayTime = 0.34;
     this.soundContext = null;
     this.createRenderer();
+    this.createSurfaceMaterials();
     this.createWorld();
     this.createPlayer();
     this.createLights();
