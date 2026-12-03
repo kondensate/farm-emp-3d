@@ -221,26 +221,69 @@ class FarmGame {
   }
 
   createMeadowDetails() {
-    const flowerColors = [0xf4d56b, 0xe98bb0, 0xa8c8f3, 0xf2eee0, 0xc3a3e8];
-    const flowerGeo = new THREE.SphereGeometry(.09, 7, 6);
-    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .7 });
-    const flowerCount = this.isMobile ? 190 : 420;
-    const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+    // Flower beds form clear, lush patches around the edges of the farm instead of random confetti.
+    const patches = [
+      { x: -31, z: -7, radius: 8, color: 0xe98bb0 },
+      { x: -28, z: 19, radius: 7, color: 0x9dbcf2 },
+      { x: 31, z: -14, radius: 8, color: 0xf4d56b },
+      { x: 39, z: 17, radius: 7, color: 0xe9a1d1 },
+      { x: -48, z: 3, radius: 9, color: 0xf3e7d0 }
+    ];
+    const count = this.isMobile ? 130 : 240;
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < flowerCount; i++) {
-      let x = (Math.random() - .5) * 105, z = (Math.random() - .5) * 105;
-      if (Math.abs(x) < 17 && Math.abs(z) < 20) { x += x < 0 ? -12 : 12; z += 13; }
-      dummy.position.set(x, .24 + Math.random() * .08, z);
-      const s = .65 + Math.random() * 1.3; dummy.scale.set(s, s, s); dummy.rotation.y = Math.random() * Math.PI * 2; dummy.updateMatrix();
-      flowers.setMatrixAt(i, dummy.matrix); flowers.setColorAt(i, new THREE.Color(flowerColors[i % flowerColors.length]));
+    const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(.012, .018, .28, 5), this.mat(0x578e43), count);
+    const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .72 }), count * 5);
+    const centers = new THREE.InstancedMesh(new THREE.SphereGeometry(.055, 7, 6), this.mat(0xe9c55d), count);
+    let petalIndex = 0;
+    for (let i = 0; i < count; i++) {
+      const patch = patches[i % patches.length];
+      const angle = Math.random() * Math.PI * 2;
+      const radius = Math.sqrt(Math.random()) * patch.radius;
+      const x = patch.x + Math.cos(angle) * radius;
+      const z = patch.z + Math.sin(angle) * radius;
+      dummy.position.set(x, .17, z); dummy.rotation.set(0, Math.random() * Math.PI, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      stems.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x, .34, z); dummy.scale.set(.8, .8, .8); dummy.updateMatrix(); centers.setMatrixAt(i, dummy.matrix);
+      const color = new THREE.Color(patch.color);
+      for (let p = 0; p < 5; p++) {
+        const a = p * Math.PI * 2 / 5;
+        dummy.position.set(x + Math.cos(a) * .095, .34 + Math.sin(a) * .025, z + Math.sin(a) * .095);
+        dummy.rotation.set(0, -a, .18); dummy.scale.set(.72, 1.15, .42); dummy.updateMatrix();
+        petals.setMatrixAt(petalIndex, dummy.matrix); petals.setColorAt(petalIndex, color); petalIndex++;
+      }
     }
-    flowers.instanceMatrix.needsUpdate = true; if (flowers.instanceColor) flowers.instanceColor.needsUpdate = true; this.scene.add(flowers);
+    stems.instanceMatrix.needsUpdate = true;
+    petals.instanceMatrix.needsUpdate = true;
+    centers.instanceMatrix.needsUpdate = true;
+    if (petals.instanceColor) petals.instanceColor.needsUpdate = true;
+    this.scene.add(stems, petals, centers);
 
-    // Small rounded shrubs soften the edges of buildings and fences.
-    for (let i = 0; i < (this.isMobile ? 18 : 34); i++) {
-      const x = (Math.random() - .5) * 65, z = (Math.random() - .5) * 55;
+    // Clumps of taller grass frame the paths and give the meadow a soft, layered edge.
+    const grassCount = this.isMobile ? 1100 : 2100;
+    const grass = new THREE.InstancedMesh(new THREE.ConeGeometry(.055, .58, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), grassCount);
+    for (let i = 0; i < grassCount; i++) {
+      const patch = patches[i % patches.length];
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * (patch.radius + 2);
+      const x = patch.x + Math.cos(a) * r;
+      const z = patch.z + Math.sin(a) * r;
+      dummy.position.set(x, .28, z);
+      dummy.rotation.set((Math.random() - .5) * .24, Math.random() * Math.PI, 0);
+      const s = .55 + Math.random() * .9;
+      dummy.scale.set(s, .7 + Math.random(), s); dummy.updateMatrix();
+      grass.setMatrixAt(i, dummy.matrix);
+      grass.setColorAt(i, new THREE.Color().setHSL(.25 + Math.random() * .1, .38, .28 + Math.random() * .2));
+    }
+    grass.instanceMatrix.needsUpdate = true;
+    if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+    this.scene.add(grass);
+
+    // Rounded shrubs soften the edges of paths and buildings.
+    for (let i = 0; i < (this.isMobile ? 20 : 36); i++) {
+      const x = (Math.random() - .5) * 64;
+      const z = (Math.random() - .5) * 54;
       if (Math.abs(x) < 12 && Math.abs(z) < 12) continue;
-      const bush = this.addSphere(this.scene, x, .48, z, .55 + Math.random() * .4, .42, .55 + Math.random() * .4, i % 2 ? 0x4e9a52 : 0x68ad5d, 10);
+      const bush = this.addSphere(this.scene, x, .42, z, .62 + Math.random() * .35, .4, .62 + Math.random() * .35, i % 3 === 0 ? 0x3d8245 : 0x5c9e50, 12);
       bush.castShadow = true;
     }
   }
