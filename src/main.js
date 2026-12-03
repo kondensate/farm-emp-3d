@@ -719,34 +719,48 @@ class FarmGame {
   }
 
   createPlayer() {
-    this.player = new THREE.Group(); this.scene.add(this.player);
-    this.body = new THREE.Group(); this.player.add(this.body);
-    // Rounded, readable farmer silhouette with layered clothes and a proper hat brim.
-    this.addSphere(this.body, 0, 1.42, 0, .43, .62, .31, 0x527fb4, 16);
-    this.addSphere(this.body, 0, 2.18, 0, .34, .36, .34, 0xf0c9a5, 16);
-    this.addSphere(this.body, 0, 2.47, 0, .18, .1, .18, 0x76513b, 12);
-    this.addSphere(this.body, 0, 2.56, 0, .48, .09, .48, 0xd5a64d, 16);
-    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(.34, .29, .22, 16), this.mat(0xc58e3f));
-    hatTop.position.y = 2.68; this.body.add(hatTop);
-    this.addBox(this.body, 0, 2.45, .0, .92, .08, .16, 0xe3bd69);
-    // Neck scarf.
-    this.addSphere(this.body, 0, 1.91, .02, .27, .12, .28, 0xe8c46f, 12);
-    // Arms pivot at shoulders for a clearer walking silhouette.
-    this.arms = [];
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Group(); arm.position.set(side * .43, 1.72, 0); this.body.add(arm);
-      const sleeve = this.addSphere(arm, 0, -.28, 0, .16, .4, .18, 0x527fb4, 12);
-      const hand = this.addSphere(arm, 0, -.56, .04, .13, .14, .13, 0xf0c9a5, 10);
+    this.player=new THREE.Group();this.scene.add(this.player);
+    this.body=new THREE.Group();this.player.add(this.body);
+
+    // A small storybook farmer girl, with a soft cream dress and long dark hair.
+    const dressMat=new THREE.MeshStandardMaterial({color:0xf0e8d8,roughness:.92});
+    const dress=new THREE.Mesh(new THREE.CylinderGeometry(.28,.55,.88,24,2),dressMat);
+    dress.position.y=1.34;dress.castShadow=true;dress.receiveShadow=true;this.body.add(dress);
+    const apron=new THREE.Mesh(new THREE.CylinderGeometry(.17,.3,.62,20),new THREE.MeshStandardMaterial({color:0xd9e2cc,roughness:1}));
+    apron.position.set(0,1.42,-.22);this.body.add(apron);
+    const bodice=new THREE.Mesh(new THREE.CylinderGeometry(.22,.29,.48,20),dressMat);
+    bodice.position.y=1.91;bodice.castShadow=true;this.body.add(bodice);
+    this.addSphere(this.body,0,2.29,0,.31,.34,.3,0xf0c9a5,18);
+    const hairMat=this.mat(0x302a35,.98);
+    const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.34,20,16),hairMat);
+    hairCap.position.set(0,2.38,.075);hairCap.scale.set(1.05,.94,1.02);hairCap.castShadow=true;this.body.add(hairCap);
+    const backHair=new THREE.Mesh(new THREE.BoxGeometry(.56,.94,.2),hairMat);
+    backHair.position.set(0,1.84,.26);backHair.castShadow=true;this.body.add(backHair);
+    for(const side of [-1,1]){
+      const lock=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.62,5,9),hairMat);
+      lock.position.set(side*.27,1.94,.13);lock.rotation.z=side*-.08;lock.castShadow=true;this.body.add(lock);
+      this.addSphere(this.body,side*.19,2.27,-.245,.055,.08,.035,0xe8b6a0,8);
+      this.addSphere(this.body,side*.115,2.31,-.282,.025,.035,.018,0x352c2d,8);
+    }
+    this.addSphere(this.body,0,2.06,0,.24,.1,.24,0xf5eee2,12);
+    this.addSphere(this.body,0,1.94,.34,.11,.08,.06,0xb85f4c,8);
+
+    this.arms=[];
+    for(const side of [-1,1]){
+      const arm=new THREE.Group();arm.position.set(side*.34,1.86,0);this.body.add(arm);
+      this.addSphere(arm,0,-.25,0,.105,.34,.11,0xf0e8d8,12);
+      this.addSphere(arm,0,-.51,-.015,.095,.105,.09,0xf0c9a5,10);
       this.arms.push(arm);
     }
-    this.legs = [];
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Group(); leg.position.set(side * .18, .78, 0); this.body.add(leg);
-      this.addBox(leg, 0, -.27, 0, .2, .64, .22, 0x5d493b);
-      this.addSphere(leg, 0, -.57, .13, .16, .13, .28, 0x4b372d, 10);
+    this.legs=[];
+    for(const side of [-1,1]){
+      const leg=new THREE.Group();leg.position.set(side*.19,.88,0);this.body.add(leg);
+      this.addBox(leg,0,-.28,0,.15,.65,.16,0x634d48);
+      this.addSphere(leg,0,-.59,.08,.16,.13,.27,0x49332d,10);
       this.legs.push(leg);
     }
-    this.player.position.set(this.state.x, 0, this.state.z);
+    this.player.position.set(this.state.x,0,this.state.z);
+    this.player.rotation.y=Math.PI;
   }
 
   createLights() {
