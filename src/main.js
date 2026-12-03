@@ -217,7 +217,6 @@ class FarmGame {
     this.createClouds();
     this.createBoundary();
     this.createMeadowDetails();
-    this.addSign(0, -2, 'МОЯ ФЕРМА');
   }
 
   createMeadowDetails() {
@@ -288,79 +287,100 @@ class FarmGame {
     }
   }
 
-  addFence(cx, cz, width, depth) {
-    const postMat = 0xead8b4, railMat = 0xf0dfbd;
-    for (let x = -width/2; x <= width/2; x += 2.5) {
-      this.addBox(this.scene, cx+x, 0.55, cz-depth/2, 0.16, 1.1, 0.16, postMat);
-      this.addBox(this.scene, cx+x, 0.55, cz+depth/2, 0.16, 1.1, 0.16, postMat);
+  addBeam(a,b,r,material,parent=this.scene) {
+    const from=new THREE.Vector3(a[0],a[1],a[2]),to=new THREE.Vector3(b[0],b[1],b[2]);
+    const dir=to.clone().sub(from);
+    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r*.82,r,dir.length(),9),material);
+    mesh.position.copy(from).add(to).multiplyScalar(.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+    mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+  }
+
+  addFence(cx,cz,width,depth) {
+    const wood=new THREE.MeshStandardMaterial({map:this.woodTexture,color:0xffffff,roughness:.9});
+    const step=2.5;
+    const xs=[];for(let x=-width/2;x<=width/2+.001;x+=step)xs.push(Math.min(x,width/2));
+    const zs=[];for(let z=-depth/2;z<=depth/2+.001;z+=step)zs.push(Math.min(z,depth/2));
+    const post=(x,z)=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.11,.16,1.08,10),wood);p.position.set(x,.54,z);p.castShadow=true;p.receiveShadow=true;this.scene.add(p);};
+    for(const x of xs){post(cx+x,cz-depth/2);post(cx+x,cz+depth/2);}
+    for(const z of zs){post(cx-width/2,cz+z);post(cx+width/2,cz+z);}
+    for(let i=0;i<xs.length-1;i++)for(const y of [.34,.78]){
+      this.addBeam([cx+xs[i],y,cz-depth/2],[cx+xs[i+1],y,cz-depth/2],.075,wood);
+      this.addBeam([cx+xs[i],y,cz+depth/2],[cx+xs[i+1],y,cz+depth/2],.075,wood);
     }
-    for (let z = -depth/2; z <= depth/2; z += 2.5) {
-      this.addBox(this.scene, cx-width/2, 0.55, cz+z, 0.16, 1.1, 0.16, postMat);
-      this.addBox(this.scene, cx+width/2, 0.55, cz+z, 0.16, 1.1, 0.16, postMat);
-    }
-    for (const y of [0.35, 0.85]) {
-      this.addBox(this.scene, cx, y, cz-depth/2, width, 0.12, 0.12, railMat);
-      this.addBox(this.scene, cx, y, cz+depth/2, width, 0.12, 0.12, railMat);
-      this.addBox(this.scene, cx-width/2, y, cz, 0.12, 0.12, depth, railMat);
-      this.addBox(this.scene, cx+width/2, y, cz, 0.12, 0.12, depth, railMat);
+    for(let i=0;i<zs.length-1;i++)for(const y of [.34,.78]){
+      this.addBeam([cx-width/2,y,cz+zs[i]],[cx-width/2,y,cz+zs[i+1]],.075,wood);
+      this.addBeam([cx+width/2,y,cz+zs[i]],[cx+width/2,y,cz+zs[i+1]],.075,wood);
     }
   }
 
-  addHouse(x, z, wall, roof, scale = 1, label = 'ДОМ') {
-    const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); this.scene.add(g);
-    // Main plaster walls, stone foundation and warm timber framing.
-    this.addBox(g, 0, 1.42, 0, 7.2, 2.8, 5.2, wall, { shadow: true });
-    this.addBox(g, 0, .12, 0, 7.35, .24, 5.35, 0x9e8c70);
-    for (const fx of [-3.45, 3.45]) this.addBox(g, fx, 1.48, 0, .16, 2.7, 5.25, 0x80563c);
-    for (const fz of [-2.48, 2.48]) this.addBox(g, 0, 1.48, fz, 7.1, 2.7, .15, 0x80563c);
+    addHouse(x,z,wall,roof,scale=1,label='ДОМ') {
+    const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(scale);this.scene.add(g);
+    const plasterMap=this.plasterTexture.clone();plasterMap.repeat.set(2,1.5);
+    const wallMat=new THREE.MeshStandardMaterial({map:plasterMap,color:wall,roughness:.98});
+    const walls=new THREE.Mesh(new THREE.BoxGeometry(7.2,2.8,5.2),wallMat);
+    walls.position.y=1.42;walls.castShadow=true;walls.receiveShadow=true;g.add(walls);
+    this.addBox(g,0,.12,0,7.42,.24,5.4,0x9a8b73);
+    const wood=new THREE.MeshStandardMaterial({map:this.woodTexture,color:0xffffff,roughness:.9});
+    const timber=(x,y,z,sx,sy,sz)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),wood);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);};
+    for(const fx of [-3.45,3.45])timber(fx,1.48,0,.17,2.72,5.28);
+    for(const fz of [-2.48,2.48])timber(0,1.48,fz,7.18,2.72,.16);
 
-    // Two sloping roof panels with visible warm tile courses.
-    const roofMaterial = this.mat(roof, .82);
-    for (const side of [-1, 1]) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(8.35, .22, 3.75), roofMaterial);
-      panel.position.set(0, 4.0, side * 1.38); panel.rotation.x = side * .56; panel.castShadow = true; panel.receiveShadow = true; g.add(panel);
-      for (let row = 0; row < 5; row++) {
-        const slat = new THREE.Mesh(new THREE.BoxGeometry(8.28, .035, .045), this.mat(0x693b32));
-        slat.position.set(0, 4.0 - row * .27, side * (0.18 + row * .57));
-        slat.rotation.x = side * .56; g.add(slat);
+    // High-pitched tiled cottage roof with dark eaves and wooden gable trim.
+    for(const side of [-1,1]){
+      const roofMap=this.roofTexture.clone();roofMap.repeat.set(2.4,1.6);
+      const roofMat=new THREE.MeshStandardMaterial({map:roofMap,color:roof,roughness:.9});
+      const panel=new THREE.Mesh(new THREE.BoxGeometry(8.7,.24,4.0),roofMat);
+      panel.position.set(0,4.05,side*1.42);panel.rotation.x=side*.57;panel.castShadow=true;panel.receiveShadow=true;g.add(panel);
+      for(let row=0;row<5;row++){
+        const edge=this.addBeam([-4.25,4.04-row*.29,side*(.18+row*.58)],[4.25,4.04-row*.29,side*(.18+row*.58)],.028,wood,g);
+        edge.rotation.x+=side*.57;
       }
     }
-    const ridge = this.addBox(g, 0, 5.02, 0, 8.5, .2, .22, 0x684036);
-    ridge.castShadow = true;
+    timber(0,5.12,0,8.85,.22,.28);
+    // Decorative gable peak and round attic window.
+    const gable=new THREE.Mesh(new THREE.ConeGeometry(3.9,2.25,3),new THREE.MeshStandardMaterial({map:plasterMap,color:wall,roughness:1}));
+    gable.position.set(0,4.0,2.55);gable.rotation.y=Math.PI;gable.scale.set(1,.9,.22);gable.castShadow=true;g.add(gable);
+    const round=new THREE.Mesh(new THREE.CircleGeometry(.27,24),new THREE.MeshStandardMaterial({color:0x8bc4d5,roughness:.22,metalness:.1}));
+    round.position.set(0,4.12,2.82);g.add(round);
+    for(let a=0;a<4;a++){const m=this.addBox(g,0,4.12,2.84,.045,.52,.025,0xf2e5c7);m.rotation.z=a*Math.PI/2;}
 
-    // Front door, mullioned windows and porch.
-    this.addBox(g, 0, 1.05, 2.68, 1.15, 2.1, .16, 0x754a32);
-    this.addBox(g, 0, 1.08, 2.78, .12, 2.04, .06, 0xb98a55);
-    for (const wx of [-2.25, 2.25]) {
-      this.addBox(g, wx, 1.88, 2.68, 1.12, 1.05, .13, 0x6c513d);
-      this.addBox(g, wx, 1.88, 2.76, .9, .83, .06, 0x94cfe0);
-      this.addBox(g, wx, 1.88, 2.81, .07, .88, .04, 0xf0dfbb);
-      this.addBox(g, wx, 1.88, 2.82, .94, .07, .04, 0xf0dfbb);
-      this.addBox(g, wx, 1.35, 2.85, 1.2, .1, .38, 0x9c7650);
+    const glass=new THREE.MeshStandardMaterial({color:0x8cc9dc,metalness:.18,roughness:.18});
+    for(const wx of [-2.25,2.25]){
+      this.addBox(g,wx,1.9,2.68,1.26,1.24,.16,0x76513a);
+      const pane=new THREE.Mesh(new THREE.BoxGeometry(1.02,1.0,.07),glass);pane.position.set(wx,1.9,2.78);g.add(pane);
+      for(const vx of [-.25,0,.25])this.addBox(g,wx+vx,1.9,2.83,.045,1.06,.035,0xf2e5cf);
+      this.addBox(g,wx,1.9,2.84,1.08,.055,.035,0xf2e5cf);
+      this.addBox(g,wx,1.34,2.94,1.34,.12,.42,0x9a744e);
+      this.addBox(g,wx,1.2,3.02,1.2,.22,.08,0x775039);
     }
-    this.addBox(g, 0, .18, 3.75, 3.8, .3, 1.9, 0xb98d5d);
-    for (const px of [-1.65, 1.65]) this.addBox(g, px, 1.5, 4.45, .16, 2.7, .16, 0x80563c);
-    this.addBox(g, 0, 2.65, 4.45, 3.5, .14, .14, 0x80563c);
-    // A chimney, stacked firewood and two hanging porch lanterns complete the homestead.
-    this.addBox(g, -2.35, 4.35, -.85, .72, 2.3, .72, 0x9a5d49);
-    this.addBox(g, -2.35, 5.55, -.85, .92, .18, .92, 0x774537);
-    for (const lx of [-2.75, 2.75]) {
-      this.addBox(g, lx, 2.2, 4.42, .12, .48, .12, 0x765037);
-      const lantern = new THREE.Mesh(new THREE.BoxGeometry(.3,.34,.3), new THREE.MeshStandardMaterial({color:0xffd77b,emissive:0xffb33e,emissiveIntensity:.35}));
-      lantern.position.set(lx,1.88,4.42); g.add(lantern);
-    }
-    for (let i=0;i<5;i++) this.addBox(g, 2.65, .35+i*.13, -1.65+i*.12, 1.25, .1, .22, 0x8a603e);
 
-    // Flower boxes give the house the lived-in, storybook look.
-    for (const wx of [-2.25, 2.25]) {
-      this.addBox(g, wx, 1.28, 2.98, 1.05, .16, .3, 0x98633f);
-      for (let i = 0; i < 5; i++) this.addSphere(g, wx - .38 + i * .19, 1.48 + Math.random() * .08, 3.0, .09, .11, .09, [0xe87d9d, 0xf4d76b, 0xb38be8][i % 3], 7);
+    // Deep front porch, steps, timber posts and a little bench.
+    this.addBox(g,0,.18,3.88,4.25,.32,2.0,0xb98d5d);
+    for(const px of [-1.84,1.84]){
+      timber(px,1.52,4.62,.17,2.72,.17);
+      this.addBox(g,px,2.86,4.62,.18,.18,.18,0xc19561);
     }
-    this.addLabel(g, 0, 5.65, 0, label);
-    this.interactables.push({ x, z, radius: 5, type: 'house', label });
+    timber(0,2.86,4.62,3.8,.18,.18);
+    timber(0,2.48,4.62,3.7,.12,.12);
+    this.addBox(g,0,1.02,4.05,2.3,.26,.62,0xa77b50);
+    this.addBox(g,0,.56,4.38,2.8,.22,.74,0x986f49);
+
+    // Warm porch lanterns, flower boxes, chimney and neatly stacked firewood.
+    for(const side of [-1,1]){
+      const lx=side*2.7;timber(lx,2.25,4.58,.1,.38,.1);
+      const lantern=new THREE.Mesh(new THREE.BoxGeometry(.28,.34,.28),new THREE.MeshStandardMaterial({color:0xffd77b,emissive:0xffb33e,emissiveIntensity:.42}));
+      lantern.position.set(lx,2,4.58);g.add(lantern);
+      this.addBox(g,side*2.22,1.28,3.02,1.12,.16,.34,0x98633f);
+      for(let i=0;i<6;i++)this.addSphere(g,side*2.22-.45+i*.18,1.48+Math.random()*.08,3.05,.085,.12,.085,[0xe87d9d,0xf4d76b,0xb38be8][i%3],8);
+    }
+    this.addBox(g,-2.35,4.52,-.85,.72,2.45,.72,0x955b49);
+    this.addBox(g,-2.35,5.78,-.85,.92,.18,.92,0x75463b);
+    for(let i=0;i<5;i++)timber(2.7,.35+i*.13,-1.65+i*.12,1.25,.1,.22);
+    this.interactables.push({x,z,radius:5,type:'house',label});
   }
 
-  addBarn(x, z) {
+    addBarn(x, z) {
     const g = new THREE.Group(); g.position.set(x, 0, z); this.scene.add(g);
     this.addBox(g, 0, 2.25, 0, 10, 4.5, 7.2, 0xb94f42, { shadow: true });
     // Barn siding and contrasting corner timbers.
@@ -581,14 +601,11 @@ class FarmGame {
   }
 
   addLabel(parent,x,y,z,text) {
-    const canvas=document.createElement('canvas'); canvas.width=512; canvas.height=128;
-    const ctx=canvas.getContext('2d'); ctx.fillStyle='rgba(58,48,36,.78)'; ctx.roundRect(10,10,492,108,24); ctx.fill();
-    ctx.fillStyle='#fff7e7'; ctx.font='bold 48px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(text,256,64);
-    const tex=new THREE.CanvasTexture(canvas); const m=new THREE.Mesh(new THREE.PlaneGeometry(5,1.25),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide}));
-    m.position.set(x,y,z); m.rotation.y=0; parent.add(m); return m;
+    // World-space floating title cards were removed for a more immersive environment.
+    return null;
   }
 
-  addSign(x,z,text) {
+    addSign(x,z,text) {
     this.addBox(this.scene,x,.9,z,.25,1.8,.25,0x795337);
     const board=this.addBox(this.scene,x,1.8,z,.2,.8,3,0xc99a5c); board.rotation.y=Math.PI/2;
     this.addLabel(this.scene,x,2.8,z,text);
