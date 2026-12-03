@@ -217,6 +217,7 @@ class FarmGame {
     this.createClouds();
     this.createBoundary();
     this.createMeadowDetails();
+    this.createGardenFeatures();
   }
 
   createMeadowDetails() {
@@ -586,7 +587,113 @@ class FarmGame {
     return animal;
   }
 
-    createClouds() {
+    createGardenFeatures() {
+    const wood=new THREE.MeshStandardMaterial({map:this.woodTexture,color:0xffffff,roughness:.9});
+    const soilMat=this.mat(0x68472f);
+    const addBed=(x,z,w,d)=>{
+      const soil=new THREE.Mesh(new THREE.BoxGeometry(w,.22,d),soilMat);
+      soil.position.set(x,.12,z);soil.receiveShadow=true;this.scene.add(soil);
+      this.addBeam([x-w/2,.32,z-d/2],[x+w/2,.32,z-d/2],.12,wood);
+      this.addBeam([x-w/2,.32,z+d/2],[x+w/2,.32,z+d/2],.12,wood);
+      this.addBeam([x-w/2,.32,z-d/2],[x-w/2,.32,z+d/2],.12,wood);
+      this.addBeam([x+w/2,.32,z-d/2],[x+w/2,.32,z+d/2],.12,wood);
+    };
+    const plant=(type,x,z,scale=1)=>{
+      const g=new THREE.Group();g.position.set(x,.25,z);g.scale.setScalar(scale);this.scene.add(g);
+      this.addBox(g,0,.4,0,.08,.8,.08,0x4c8d45);
+      for(let j=0;j<5;j++){
+        const a=j*Math.PI*2/5;
+        const leaf=this.addSphere(g,Math.cos(a)*.25,.42+(j%2)*.12,Math.sin(a)*.22,.32,.075,.15,[0x4d963f,0x65ad4e,0x78b95d][j%3],10);
+        leaf.rotation.y=-a;leaf.rotation.z=Math.sin(a)*.32;
+      }
+      if(type==='tomato'){
+        for(let j=0;j<4;j++)this.addSphere(g,(j%2?-.22:.22),.52+Math.floor(j/2)*.22,.16,.17,.18,.17,0xe3493e,12);
+      }else if(type==='pumpkin'){
+        const p=this.addSphere(g,0,.2,0,.45,.37,.44,0xe88d34,14);
+        for(let j=0;j<6;j++){const a=j*Math.PI/3;this.addSphere(g,Math.cos(a)*.29,.2,Math.sin(a)*.29,.085,.34,.085,0xd9752d,9);}
+        this.addBox(g,0,.58,0,.08,.22,.08,0x578942);
+      }else if(type==='strawberry'){
+        for(let j=0;j<4;j++){
+          this.addSphere(g,(j-1.5)*.15,.12,.17,.12,.17,.12,0xe94e69,10);
+          this.addSphere(g,(j-1.5)*.15,.24,.17,.075,.025,.075,0xffe6a1,7);
+        }
+      }else if(type==='corn'){
+        this.addBox(g,.14,.7,.08,.18,.5,.18,0xe9c452);
+      }else{
+        this.addSphere(g,0,.78,0,.18,.22,.18,0x8dbd5c,9);
+      }
+    };
+
+    // Three distinct kitchen-garden beds with wooden edges and clear planted rows.
+    addBed(-14,3,9,5);
+    addBed(-14,-3,9,4.5);
+    addBed(17,-2,10,6);
+    for(let row=0;row<3;row++)for(let col=0;col<5;col++){
+      plant(row===1?'strawberry':'tomato',-17.2+col*1.6,1.45+row*1.45,.78);
+    }
+    for(let row=0;row<2;row++)for(let col=0;col<5;col++){
+      plant('corn',-17.2+col*1.6,-4.05+row*1.65,.82);
+    }
+    for(let row=0;row<2;row++)for(let col=0;col<4;col++){
+      plant('pumpkin',13.5+col*2.15,-3.9+row*2.25,.92);
+    }
+
+    // Large, striped showpiece watermelon, styled after the supplied reference.
+    const melon=new THREE.Group();melon.position.set(-1.6,0,1.25);this.scene.add(melon);
+    const melonScale=new THREE.Vector3(1.12,1.0,1);
+    const rindMat=new THREE.MeshStandardMaterial({color:0x55a34c,roughness:.3,metalness:.015});
+    const rind=new THREE.Mesh(new THREE.SphereGeometry(2.05,56,40),rindMat);
+    rind.position.y=2.02;rind.scale.copy(melonScale);rind.castShadow=true;rind.receiveShadow=true;melon.add(rind);
+    for(let i=0;i<10;i++){
+      const stripeGeo=new THREE.SphereGeometry(2.067,18,28,i*Math.PI*2/10,.12,0,Math.PI);
+      const stripe=new THREE.Mesh(stripeGeo,new THREE.MeshStandardMaterial({color:i%2?0x286b3c:0x347a40,roughness:.42}));
+      stripe.position.y=2.02;stripe.scale.copy(melonScale);stripe.castShadow=true;melon.add(stripe);
+    }
+    const stemCurve=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0,3.98,0),new THREE.Vector3(.05,4.25,.03),new THREE.Vector3(.38,4.3,-.08)
+    ]);
+    melon.add(new THREE.Mesh(new THREE.TubeGeometry(stemCurve,18,.075,8,false),this.mat(0x426e35)));
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      const leaf=this.addSphere(melon,Math.cos(a)*1.32,.32,Math.sin(a)*1.2,.9,.09,.38,0x4d9847,12);
+      leaf.rotation.y=-a;leaf.rotation.z=(i%2?-.18:.18);
+      const vein=this.addBeam([Math.cos(a)*.72,.35,Math.sin(a)*.66],[Math.cos(a)*1.55,.35,Math.sin(a)*1.42],.018,this.mat(0x38783c),melon);
+    }
+
+    // A timber trellis with climbing vine leaves creates the layered garden silhouette.
+    for(const x of [-23,-5]){
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(.1,.14,3.3,10),wood);
+      post.position.set(x,1.65,9);post.castShadow=true;this.scene.add(post);
+    }
+    this.addBeam([-23,3.2,9],[-5,3.2,9],.12,wood);
+    for(let i=0;i<22;i++){
+      const x=-22+i*.78;
+      const vine=this.addSphere(this.scene,x,1.4+Math.sin(i*.8)*.5,8.92,.1,.54,.1,0x478344,8);
+      vine.rotation.z=Math.sin(i)*.35;
+      for(let j=0;j<2;j++){
+        const leaf=this.addSphere(this.scene,x+(j?-.18:.18),1.42+Math.cos(i+j)*.25,8.84,.22,.075,.14,0x6bad50,8);
+        leaf.rotation.z=(j?-.45:.45);
+      }
+    }
+
+    // Stepping stones and warm garden lanterns lead the eye from the cottage to the beds.
+    for(let i=0;i<8;i++){
+      const stone=new THREE.Mesh(new THREE.CylinderGeometry(.36,.42,.12,7),this.mat(0x938c7c));
+      stone.position.set(-6+Math.sin(i*.65)*.55,.08,1+i*1.02);
+      stone.rotation.y=i*.4;stone.receiveShadow=true;this.scene.add(stone);
+    }
+    for(const spot of [[-22,-1],[5,11],[24,0]]){
+      const x=spot[0],z=spot[1];
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(.065,.1,3.25,8),wood);
+      pole.position.set(x,1.62,z);pole.castShadow=true;this.scene.add(pole);
+      this.addBeam([x,3.18,z],[x+.42,3.18,z],.06,wood);
+      const glow=new THREE.Mesh(new THREE.BoxGeometry(.3,.42,.3),new THREE.MeshStandardMaterial({color:0xffe2a0,emissive:0xffbd5b,emissiveIntensity:.42,roughness:.25}));
+      glow.position.set(x+.28,2.88,z);this.scene.add(glow);
+      const cap=new THREE.Mesh(new THREE.ConeGeometry(.34,.22,4),wood);cap.position.set(x+.28,3.19,z);cap.rotation.y=Math.PI/4;this.scene.add(cap);
+    }
+  }
+
+  createClouds() {
     this.clouds=[];
     for(let i=0;i<12;i++){
       const g=new THREE.Group(); g.position.set((Math.random()-.5)*150,23+Math.random()*15,(Math.random()-.5)*130); this.scene.add(g);
