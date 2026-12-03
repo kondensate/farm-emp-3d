@@ -34,7 +34,8 @@ class FarmGame {
     this.state = loadState();
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9bd5f2);
-    this.scene.fog = new THREE.Fog(0x9bd5f2, 55, 145);
+    this.scene.fog = new THREE.Fog(0xc8e6c0, 68, 175);
+    this.createSurfaceMaterials();
     this.clock = new THREE.Clock();
     this.keys = {};
     this.move = { x: 0, z: 0 };
@@ -66,16 +67,54 @@ class FarmGame {
 
   createRenderer() {
     const mobile = matchMedia('(max-width: 760px)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
-    this.renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.35 : 1.8));
+    this.isMobile = mobile;
+    this.renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: 'high-performance', alpha: false });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.45 : 2));
     this.renderer.setSize(innerWidth, innerHeight);
-    this.renderer.shadowMap.enabled = !mobile;
+    // Keep soft shadows on tablets too, with a smaller shadow map for stable frame rates.
+    this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.18;
     document.getElementById('game-root').appendChild(this.renderer.domElement);
-    this.camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 260);
+    this.camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 280);
+  }
+
+  createSurfaceMaterials() {
+    const makeTexture = (kind) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      if (kind === 'grass') {
+        const g = ctx.createLinearGradient(0, 0, 512, 512);
+        g.addColorStop(0, '#9bce79'); g.addColorStop(1, '#6fae64');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 5200; i++) {
+          const x = Math.random() * 512, y = Math.random() * 512;
+          ctx.fillStyle = Math.random() > .5 ? 'rgba(42,105,53,.13)' : 'rgba(232,239,160,.18)';
+          ctx.beginPath(); ctx.ellipse(x, y, 1 + Math.random() * 2.4, .7 + Math.random() * 1.8, Math.random(), 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = '#b99568'; ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 2800; i++) {
+          const x = Math.random() * 512, y = Math.random() * 512, r = .5 + Math.random() * 2.4;
+          ctx.fillStyle = Math.random() > .5 ? 'rgba(90,65,41,.16)' : 'rgba(241,215,164,.25)';
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      return texture;
+    };
+    this.grassTexture = makeTexture('grass');
+    this.dirtTexture = makeTexture('dirt');
+    this.grassTexture.repeat.set(22, 22);
+    this.dirtTexture.repeat.set(5, 2);
+    this.grassGroundMaterial = new THREE.MeshStandardMaterial({ map: this.grassTexture, color: 0xffffff, roughness: 1 });
+    this.dirtGroundMaterial = new THREE.MeshStandardMaterial({ map: this.dirtTexture, color: 0xffffff, roughness: 1 });
   }
 
   mat(color, roughness = 0.9) { return new THREE.MeshStandardMaterial({ color, roughness }); }
@@ -93,28 +132,35 @@ class FarmGame {
   }
 
   createWorld() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(190, 190, 1, 1), this.mat(0x78b967));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(190, 190, 1, 1), this.grassGroundMaterial);
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; this.scene.add(ground);
-    // Decorative grass tufts are batched into one instanced mesh.
-    const grassGeo = new THREE.ConeGeometry(0.055, 0.35, 4);
-    const grassMat = this.mat(0x4f9d4f);
-    const grass = new THREE.InstancedMesh(grassGeo, grassMat, 1250);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < 1250; i++) {
-      const x = (Math.random() - 0.5) * 170, z = (Math.random() - 0.5) * 170;
-      if (Math.abs(x) < 28 && Math.abs(z) < 24) continue;
-      dummy.position.set(x, 0.14, z); dummy.rotation.y = Math.random() * Math.PI; dummy.scale.setScalar(0.5 + Math.random() * 0.8); dummy.updateMatrix(); grass.setMatrixAt(i, dummy.matrix);
-    }
-    grass.instanceMatrix.needsUpdate = true; this.scene.add(grass);
 
-    // Main farm plot and walkable paths.
-    this.addBox(this.scene, 0, 0.025, -7, 42, 0.06, 1.8, 0xc7a77a);
-    this.addBox(this.scene, -15, 0.03, 1, 1.8, 0.07, 32, 0xc7a77a);
-    this.addBox(this.scene, 8, 0.06, 1, 15, 0.12, 12, 0x684d34);
-    this.addBox(this.scene, 8, 0.13, 1, 14.2, 0.08, 11.2, 0x795b3b);
-    this.addBox(this.scene, 0, 0.07, -17, 15, 0.13, 10, 0x76513a);
+    // Soft, textured meadow details are instanced to keep draw calls low on iPad.
+    const grassGeo = new THREE.ConeGeometry(0.055, 0.34, 4);
+    const grass = new THREE.InstancedMesh(grassGeo, this.mat(0xffffff), this.isMobile ? 1550 : 2800);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < grass.count; i++) {
+      const x = (Math.random() - .5) * 170, z = (Math.random() - .5) * 170;
+      dummy.position.set(x, .12, z); dummy.rotation.set(0, Math.random() * Math.PI, (Math.random() - .5) * .22);
+      dummy.scale.set(.55 + Math.random() * .7, .45 + Math.random() * 1.1, .55 + Math.random() * .7); dummy.updateMatrix();
+      grass.setMatrixAt(i, dummy.matrix);
+      grass.setColorAt(i, new THREE.Color().setHSL(.28 + Math.random() * .08, .35 + Math.random() * .25, .34 + Math.random() * .18));
+    }
+    grass.instanceMatrix.needsUpdate = true; if (grass.instanceColor) grass.instanceColor.needsUpdate = true; this.scene.add(grass);
+
+    // Main yard paths and cultivated beds.
+    const mainPath = new THREE.Mesh(new THREE.BoxGeometry(42, .075, 1.9), this.dirtGroundMaterial);
+    mainPath.position.set(0, .04, -7); mainPath.receiveShadow = true; this.scene.add(mainPath);
+    const sidePath = new THREE.Mesh(new THREE.BoxGeometry(1.9, .075, 32), this.dirtGroundMaterial.clone());
+    sidePath.material.map.repeat.set(1, 4); sidePath.position.set(-15, .045, 1); sidePath.receiveShadow = true; this.scene.add(sidePath);
+    const yard = new THREE.Mesh(new THREE.BoxGeometry(15, .13, 12), this.dirtGroundMaterial.clone());
+    yard.material.map.repeat.set(3, 2); yard.position.set(8, .065, 1); yard.receiveShadow = true; this.scene.add(yard);
+    this.addBox(this.scene, 8, .15, 1, 14.2, .08, 11.2, 0x795b3b);
+    const barnPath = new THREE.Mesh(new THREE.BoxGeometry(15, .13, 10), this.dirtGroundMaterial.clone());
+    barnPath.material.map.repeat.set(3, 2); barnPath.position.set(0, .07, -17); barnPath.receiveShadow = true; this.scene.add(barnPath);
+
     this.addFence(8, 1, 15, 12);
-    this.addHouse(-6, -8, 0xe5d0a6, 0x99523b, 1.35, 'ДОМ');
+    this.addHouse(-6, -8, 0xe7d9bb, 0x9b5039, 1.35, 'ДОМ');
     this.addBarn(11, -11);
     this.addShed(-15, 8);
     this.addGreenhouse(22, 7);
@@ -128,7 +174,33 @@ class FarmGame {
     this.createAnimals();
     this.createClouds();
     this.createBoundary();
+    this.createMeadowDetails();
     this.addSign(0, -2, 'МОЯ ФЕРМА');
+  }
+
+  createMeadowDetails() {
+    const flowerColors = [0xf4d56b, 0xe98bb0, 0xa8c8f3, 0xf2eee0, 0xc3a3e8];
+    const flowerGeo = new THREE.SphereGeometry(.09, 7, 6);
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .7 });
+    const flowerCount = this.isMobile ? 190 : 420;
+    const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < flowerCount; i++) {
+      let x = (Math.random() - .5) * 105, z = (Math.random() - .5) * 105;
+      if (Math.abs(x) < 17 && Math.abs(z) < 20) { x += x < 0 ? -12 : 12; z += 13; }
+      dummy.position.set(x, .24 + Math.random() * .08, z);
+      const s = .65 + Math.random() * 1.3; dummy.scale.set(s, s, s); dummy.rotation.y = Math.random() * Math.PI * 2; dummy.updateMatrix();
+      flowers.setMatrixAt(i, dummy.matrix); flowers.setColorAt(i, new THREE.Color(flowerColors[i % flowerColors.length]));
+    }
+    flowers.instanceMatrix.needsUpdate = true; if (flowers.instanceColor) flowers.instanceColor.needsUpdate = true; this.scene.add(flowers);
+
+    // Small rounded shrubs soften the edges of buildings and fences.
+    for (let i = 0; i < (this.isMobile ? 18 : 34); i++) {
+      const x = (Math.random() - .5) * 65, z = (Math.random() - .5) * 55;
+      if (Math.abs(x) < 12 && Math.abs(z) < 12) continue;
+      const bush = this.addSphere(this.scene, x, .48, z, .55 + Math.random() * .4, .42, .55 + Math.random() * .4, i % 2 ? 0x4e9a52 : 0x68ad5d, 10);
+      bush.castShadow = true;
+    }
   }
 
   addFence(cx, cz, width, depth) {
@@ -151,26 +223,68 @@ class FarmGame {
 
   addHouse(x, z, wall, roof, scale = 1, label = 'ДОМ') {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); this.scene.add(g);
-    this.addBox(g, 0, 1.35, 0, 7, 2.7, 5, wall, { shadow: true });
-    const roofMesh = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.6, 4), this.mat(roof));
-    roofMesh.position.set(0, 3.9, 0); roofMesh.rotation.y = Math.PI/4; roofMesh.scale.z = 0.78; roofMesh.castShadow = true; g.add(roofMesh);
-    this.addBox(g, 0, 1, 2.56, 1.15, 2, 0.12, 0x70462f);
-    for (const wx of [-2.2, 2.2]) {
-      this.addBox(g, wx, 1.85, 2.57, 0.9, 0.85, 0.12, 0x8dd3e7);
-      this.addBox(g, wx, 1.85, 2.65, 0.08, 0.95, 0.06, 0xf5ebd4);
+    // Main plaster walls, stone foundation and warm timber framing.
+    this.addBox(g, 0, 1.42, 0, 7.2, 2.8, 5.2, wall, { shadow: true });
+    this.addBox(g, 0, .12, 0, 7.35, .24, 5.35, 0x9e8c70);
+    for (const fx of [-3.45, 3.45]) this.addBox(g, fx, 1.48, 0, .16, 2.7, 5.25, 0x80563c);
+    for (const fz of [-2.48, 2.48]) this.addBox(g, 0, 1.48, fz, 7.1, 2.7, .15, 0x80563c);
+
+    // Two sloping roof panels with visible warm tile courses.
+    const roofMaterial = this.mat(roof, .82);
+    for (const side of [-1, 1]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(8.35, .22, 3.75), roofMaterial);
+      panel.position.set(0, 4.0, side * 1.38); panel.rotation.x = side * .56; panel.castShadow = true; panel.receiveShadow = true; g.add(panel);
+      for (let row = 0; row < 5; row++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(8.28, .035, .045), this.mat(0x693b32));
+        slat.position.set(0, 4.0 - row * .27, side * (0.18 + row * .57));
+        slat.rotation.x = side * .56; g.add(slat);
+      }
     }
-    this.addBox(g, 0, 0.12, 3.8, 3.2, 0.24, 1.6, 0xc7a77a);
-    this.addLabel(g, 0, 5.15, 0, label);
+    const ridge = this.addBox(g, 0, 5.02, 0, 8.5, .2, .22, 0x684036);
+    ridge.castShadow = true;
+
+    // Front door, mullioned windows and porch.
+    this.addBox(g, 0, 1.05, 2.68, 1.15, 2.1, .16, 0x754a32);
+    this.addBox(g, 0, 1.08, 2.78, .12, 2.04, .06, 0xb98a55);
+    for (const wx of [-2.25, 2.25]) {
+      this.addBox(g, wx, 1.88, 2.68, 1.12, 1.05, .13, 0x6c513d);
+      this.addBox(g, wx, 1.88, 2.76, .9, .83, .06, 0x94cfe0);
+      this.addBox(g, wx, 1.88, 2.81, .07, .88, .04, 0xf0dfbb);
+      this.addBox(g, wx, 1.88, 2.82, .94, .07, .04, 0xf0dfbb);
+      this.addBox(g, wx, 1.35, 2.85, 1.2, .1, .38, 0x9c7650);
+    }
+    this.addBox(g, 0, .18, 3.75, 3.8, .3, 1.9, 0xb98d5d);
+    for (const px of [-1.65, 1.65]) this.addBox(g, px, 1.5, 4.45, .16, 2.7, .16, 0x80563c);
+    this.addBox(g, 0, 2.65, 4.45, 3.5, .14, .14, 0x80563c);
+
+    // Flower boxes give the house the lived-in, storybook look.
+    for (const wx of [-2.25, 2.25]) {
+      this.addBox(g, wx, 1.28, 2.98, 1.05, .16, .3, 0x98633f);
+      for (let i = 0; i < 5; i++) this.addSphere(g, wx - .38 + i * .19, 1.48 + Math.random() * .08, 3.0, .09, .11, .09, [0xe87d9d, 0xf4d76b, 0xb38be8][i % 3], 7);
+    }
+    this.addLabel(g, 0, 5.65, 0, label);
     this.interactables.push({ x, z, radius: 5, type: 'house', label });
   }
 
   addBarn(x, z) {
     const g = new THREE.Group(); g.position.set(x, 0, z); this.scene.add(g);
-    this.addBox(g, 0, 2.3, 0, 10, 4.6, 7, 0xb9473c, { shadow: true });
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(7.7, 3.1, 4), this.mat(0x693c32));
-    roof.position.set(0, 5.5, 0); roof.rotation.y = Math.PI/4; roof.castShadow = true; g.add(roof);
-    this.addBox(g, 0, 1.6, 3.56, 3.8, 3.2, 0.14, 0xf2d9b2);
-    this.addBox(g, 0, 1.6, 3.68, 0.16, 3.2, 0.08, 0xb9473c);
+    this.addBox(g, 0, 2.25, 0, 10, 4.5, 7.2, 0xb94f42, { shadow: true });
+    // Barn siding and contrasting corner timbers.
+    for (let y = .4; y < 4.4; y += .48) this.addBox(g, 0, y, 3.64, 9.9, .045, .045, 0xe4b0a0);
+    for (const px of [-4.85, 4.85]) this.addBox(g, px, 2.25, 3.66, .22, 4.55, .18, 0x713e35);
+    // Gabled twin roof.
+    for (const side of [-1, 1]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(10.9, .26, 4.15), this.mat(0x713f36));
+      panel.position.set(0, 5.05, side * 1.55); panel.rotation.x = side * .53; panel.castShadow = true; g.add(panel);
+      for (let row = 0; row < 6; row++) {
+        const seam = this.addBox(g, 0, 5.0 - row * .26, side * (.2 + row * .55), 10.85, .035, .05, 0x8c5142);
+        seam.rotation.x = side * .53;
+      }
+    }
+    this.addBox(g, 0, 1.58, 3.72, 4.1, 3.15, .16, 0xf3dfbd);
+    this.addBox(g, 0, 1.58, 3.83, .18, 3.1, .08, 0xb94f42);
+    for (const side of [-1, 1]) this.addBox(g, side * 2.18, 1.58, 3.83, .18, 3.1, .08, 0xb94f42);
+    this.addBox(g, 0, 3.2, 3.85, 4.5, .18, .1, 0x713f36);
     this.addLabel(g, 0, 6.7, 0, 'АМБАР');
     this.interactables.push({ x, z, radius: 7, type: 'barn', label: 'Амбар' });
   }
@@ -214,12 +328,28 @@ class FarmGame {
     this.addLabel(this.scene,x,1,z,'ОЗЕРО');
   }
 
-  addTree(x,z,scale=1) {
-    const trunk=this.addBox(this.scene,x,.9*scale,z,.55*scale,1.8*scale,.55*scale,0x805133);
-    const crown=this.addSphere(this.scene,x,2.4*scale,z,1.5*scale,1.7*scale,1.5*scale,0x3f8e4c,10);
-    crown.position.y=2.3*scale;
-    const crown2=this.addSphere(this.scene,x-.75*scale,2.1*scale,z+.15*scale,1.0*scale,1.1*scale,1.0*scale,0x62a956,10);
-    crown2.position.y=2.4*scale;
+  addTree(x, z, scale = 1) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); this.scene.add(g);
+    const trunkMat = this.mat(0x765039);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.28, .42, 2.9, 8), trunkMat);
+    trunk.position.y = 1.35; trunk.castShadow = true; g.add(trunk);
+    // Branches and a layered, irregular canopy instead of three identical spheres.
+    for (let i = 0; i < 4; i++) {
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(.07, .16, 1.6, 6), trunkMat);
+      branch.position.set(Math.cos(i * Math.PI / 2) * .55, 2.45, Math.sin(i * Math.PI / 2) * .55);
+      branch.rotation.z = Math.cos(i * Math.PI / 2) * -.55;
+      branch.rotation.x = Math.sin(i * Math.PI / 2) * .55; branch.castShadow = true; g.add(branch);
+    }
+    const greens = [0x367e45, 0x478f4d, 0x5ca654, 0x73b45d];
+    for (let i = 0; i < 11; i++) {
+      const angle = i * 2.399, ring = i < 7 ? 1.0 : .42;
+      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(.95 + Math.random() * .48, 1), this.mat(greens[i % greens.length]));
+      leaf.position.set(Math.cos(angle) * ring, 3.0 + (i % 4) * .38, Math.sin(angle) * ring);
+      leaf.scale.set(1.05, .85 + Math.random() * .4, 1.0); leaf.castShadow = true; leaf.receiveShadow = true; g.add(leaf);
+    }
+    // A soft collar of undergrowth helps the tree sit naturally in the meadow.
+    this.addSphere(g, 0, .13, 0, 1.05, .16, 1.05, 0x679d50, 9);
+    return g;
   }
 
   createOrchard(x,z) {
@@ -309,28 +439,49 @@ class FarmGame {
   }
 
   createPlayer() {
-    this.player=new THREE.Group(); this.scene.add(this.player);
-    this.body=new THREE.Group(); this.player.add(this.body);
-    this.addSphere(this.body,0,1.35,0,.47,.63,.3,0x4f86c6,14);
-    this.addSphere(this.body,0,2.15,0,.38,.38,.37,0xf0c69d,14);
-    this.addSphere(this.body,0,2.55,0,.48,.16,.46,0xd5a64d,14);
-    this.addBox(this.body,0,2.38,0,.9,.13,.86,0xd5a64d);
-    this.addBox(this.body,-.18,.52,0,.22,.85,.25,0x634d3d);
-    this.addBox(this.body,.18,.52,0,.22,.85,.25,0x634d3d);
-    this.arms=[];
-    for(const side of [-1,1]) {
-      const arm=new THREE.Group(); arm.position.set(side*.48,1.7,0); this.body.add(arm);
-      this.addBox(arm,0,-.25,0,.2,.65,.22,0x4f86c6);
+    this.player = new THREE.Group(); this.scene.add(this.player);
+    this.body = new THREE.Group(); this.player.add(this.body);
+    // Rounded, readable farmer silhouette with layered clothes and a proper hat brim.
+    this.addSphere(this.body, 0, 1.42, 0, .43, .62, .31, 0x527fb4, 16);
+    this.addSphere(this.body, 0, 2.18, 0, .34, .36, .34, 0xf0c9a5, 16);
+    this.addSphere(this.body, 0, 2.47, 0, .18, .1, .18, 0x76513b, 12);
+    this.addSphere(this.body, 0, 2.56, 0, .48, .09, .48, 0xd5a64d, 16);
+    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(.34, .29, .22, 16), this.mat(0xc58e3f));
+    hatTop.position.y = 2.68; this.body.add(hatTop);
+    this.addBox(this.body, 0, 2.45, .0, .92, .08, .16, 0xe3bd69);
+    // Neck scarf.
+    this.addSphere(this.body, 0, 1.91, .02, .27, .12, .28, 0xe8c46f, 12);
+    // Arms pivot at shoulders for a clearer walking silhouette.
+    this.arms = [];
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Group(); arm.position.set(side * .43, 1.72, 0); this.body.add(arm);
+      const sleeve = this.addSphere(arm, 0, -.28, 0, .16, .4, .18, 0x527fb4, 12);
+      const hand = this.addSphere(arm, 0, -.56, .04, .13, .14, .13, 0xf0c9a5, 10);
       this.arms.push(arm);
     }
-    this.player.position.set(this.state.x,0,this.state.z);
+    this.legs = [];
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Group(); leg.position.set(side * .18, .78, 0); this.body.add(leg);
+      this.addBox(leg, 0, -.27, 0, .2, .64, .22, 0x5d493b);
+      this.addSphere(leg, 0, -.57, .13, .16, .13, .28, 0x4b372d, 10);
+      this.legs.push(leg);
+    }
+    this.player.position.set(this.state.x, 0, this.state.z);
   }
 
   createLights() {
-    this.ambient=new THREE.HemisphereLight(0xe8f7ff,0x688d4c,2.0); this.scene.add(this.ambient);
-    this.sun=new THREE.DirectionalLight(0xfff0d2,2.5); this.sun.position.set(-35,55,30); this.sun.castShadow=true;
-    this.sun.shadow.mapSize.set(1024,1024); this.sun.shadow.camera.left=-55; this.sun.shadow.camera.right=55; this.sun.shadow.camera.top=55; this.sun.shadow.camera.bottom=-55;
-    this.sun.shadow.bias=-.00015; this.scene.add(this.sun); this.scene.add(this.sun.target);
+    this.ambient = new THREE.HemisphereLight(0xe4f6ff, 0x66884a, 1.65); this.scene.add(this.ambient);
+    this.sun = new THREE.DirectionalLight(0xffe6bd, 2.7);
+    this.sun.position.set(-35, 55, 30); this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(this.isMobile ? 768 : 1536, this.isMobile ? 768 : 1536);
+    this.sun.shadow.camera.left = -48; this.sun.shadow.camera.right = 48;
+    this.sun.shadow.camera.top = 48; this.sun.shadow.camera.bottom = -48;
+    this.sun.shadow.camera.near = 1; this.sun.shadow.camera.far = 135;
+    this.sun.shadow.bias = -.00012; this.sun.shadow.normalBias = .025;
+    this.sun.shadow.radius = this.isMobile ? 3 : 4;
+    this.scene.add(this.sun); this.scene.add(this.sun.target);
+    // Gentle fill light prevents deep black shadows beneath porches and trees.
+    const fill = new THREE.DirectionalLight(0xd5edff, .42); fill.position.set(25, 18, -28); this.scene.add(fill);
   }
 
   restoreCrops() {
@@ -575,7 +726,8 @@ class FarmGame {
   update(dt) {
     this.dayTime=(this.dayTime+dt/480)%1;
     const hour=this.dayTime*24,daylight=Math.max(.12,Math.sin((hour-6)/12*Math.PI));
-    this.sun.intensity=.35+daylight*2.35;this.ambient.intensity=.75+daylight*1.25;
+    this.sun.intensity=.28+daylight*2.55;this.ambient.intensity=.68+daylight*1.25;
+    this.sun.color.setHSL(.105 + daylight * .005, .55, .72);
     const sky=new THREE.Color().setHSL(.56,.5,.28+daylight*.32);this.scene.background=sky;this.scene.fog.color.copy(sky);
     this.sun.position.set(-35*Math.cos(this.dayTime*Math.PI*2),25+daylight*45,25*Math.sin(this.dayTime*Math.PI*2));
     this.clouds.forEach(c=>{c.position.x+=dt*.35;if(c.position.x>90)c.position.x=-90;});
@@ -598,7 +750,8 @@ class FarmGame {
       this.player.rotation.y=Math.atan2(dx,dz);
       this.body.position.y=Math.abs(Math.sin(performance.now()*.012))*.08;
       this.arms.forEach((a,i)=>a.rotation.x=Math.sin(performance.now()*.012+i*Math.PI)*.45);
-    }else{this.body.position.y=0;this.arms.forEach(a=>a.rotation.x=0);}
+      if (this.legs) this.legs.forEach((leg,i)=>leg.rotation.x=Math.sin(performance.now()*.012+i*Math.PI)*.45);
+    }else{this.body.position.y=0;this.arms.forEach(a=>a.rotation.x=0);if(this.legs)this.legs.forEach(leg=>leg.rotation.x=0);}
     if(this.jumpVelocity){this.player.position.y+=this.jumpVelocity*dt;this.jumpVelocity-=17*dt;if(this.player.position.y<0){this.player.position.y=0;this.jumpVelocity=0;}}
     this.state.x=this.player.position.x;this.state.z=this.player.position.z;
   }
