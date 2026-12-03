@@ -588,7 +588,7 @@ class FarmGame {
   }
 
   updatePlayer(dt) {
-    const forward=(this.keys.KeyW||this.keys.ArrowUp?-1:0)+(this.keys.KeyS||this.keys.ArrowDown?1:0)-this.move.z;
+    const forward=(this.keys.KeyW||this.keys.ArrowUp?1:0)+(this.keys.KeyS||this.keys.ArrowDown?-1:0)-this.move.z;
     const side=(this.keys.KeyD||this.keys.ArrowRight?1:0)-(this.keys.KeyA||this.keys.ArrowLeft?1:0)+this.move.x;
     const len=Math.hypot(forward,side)||1,speed=(this.keys.ShiftLeft||this.keys.ShiftRight?9:5.2)*(this.inVehicle?1.55:1);
     if(forward||side){
