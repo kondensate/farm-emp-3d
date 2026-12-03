@@ -115,6 +115,48 @@ class FarmGame {
     this.dirtTexture.repeat.set(5, 2);
     this.grassGroundMaterial = new THREE.MeshStandardMaterial({ map: this.grassTexture, color: 0xffffff, roughness: 1 });
     this.dirtGroundMaterial = new THREE.MeshStandardMaterial({ map: this.dirtTexture, color: 0xffffff, roughness: 1 });
+    const patternTexture = (kind) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      if (kind === 'roof') {
+        ctx.fillStyle = '#843f35'; ctx.fillRect(0, 0, 512, 512);
+        for (let y = -24, row = 0; y < 560; y += 43, row++) {
+          const offset = row % 2 ? 31 : 0;
+          for (let x = -48 + offset; x < 560; x += 62) {
+            ctx.fillStyle = '#71372f'; ctx.beginPath(); ctx.roundRect(x + 2, y + 5, 57, 38, 10); ctx.fill();
+            ctx.fillStyle = (row + Math.floor(x / 62)) % 3 ? '#aa5143' : '#c16a55';
+            ctx.beginPath(); ctx.roundRect(x + 3, y + 1, 55, 34, 10); ctx.fill();
+            ctx.fillStyle = 'rgba(255,215,181,.25)'; ctx.fillRect(x + 9, y + 7, 39, 2);
+          }
+        }
+      } else if (kind === 'wood') {
+        const g = ctx.createLinearGradient(0, 0, 512, 0);
+        g.addColorStop(0, '#765039'); g.addColorStop(.45, '#a87950'); g.addColorStop(1, '#674530');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 180; i++) {
+          const y = Math.random() * 512;
+          ctx.strokeStyle = Math.random() > .5 ? 'rgba(48,29,19,.22)' : 'rgba(239,194,136,.18)';
+          ctx.lineWidth = .6 + Math.random() * 2; ctx.beginPath();
+          ctx.moveTo(0, y); ctx.bezierCurveTo(150, y - 7, 330, y + 8, 512, y - 3); ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = '#e7d8b8'; ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 9000; i++) {
+          const x = Math.random() * 512, y = Math.random() * 512;
+          ctx.fillStyle = Math.random() > .5 ? 'rgba(112,91,65,.045)' : 'rgba(255,255,255,.16)';
+          ctx.fillRect(x, y, 1 + Math.random() * 2, 1 + Math.random() * 2);
+        }
+      }
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      return t;
+    };
+    this.roofTexture = patternTexture('roof');
+    this.woodTexture = patternTexture('wood');
+    this.plasterTexture = patternTexture('plaster');
   }
 
   mat(color, roughness = 0.9) { return new THREE.MeshStandardMaterial({ color, roughness }); }
