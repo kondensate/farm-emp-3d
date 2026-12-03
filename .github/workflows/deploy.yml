@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Build and deploy Farm Empire 3D to GitHub Pages
 
 on:
   push:
@@ -23,11 +23,10 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: 22
       - name: Install dependencies
         run: npm install
-      - name: Build
+      - name: Build Vite application
         run: npm run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -41,6 +40,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
