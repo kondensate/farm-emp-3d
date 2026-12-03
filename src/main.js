@@ -256,6 +256,15 @@ class FarmGame {
     this.addBox(g, 0, .18, 3.75, 3.8, .3, 1.9, 0xb98d5d);
     for (const px of [-1.65, 1.65]) this.addBox(g, px, 1.5, 4.45, .16, 2.7, .16, 0x80563c);
     this.addBox(g, 0, 2.65, 4.45, 3.5, .14, .14, 0x80563c);
+    // A chimney, stacked firewood and two hanging porch lanterns complete the homestead.
+    this.addBox(g, -2.35, 4.35, -.85, .72, 2.3, .72, 0x9a5d49);
+    this.addBox(g, -2.35, 5.55, -.85, .92, .18, .92, 0x774537);
+    for (const lx of [-2.75, 2.75]) {
+      this.addBox(g, lx, 2.2, 4.42, .12, .48, .12, 0x765037);
+      const lantern = new THREE.Mesh(new THREE.BoxGeometry(.3,.34,.3), new THREE.MeshStandardMaterial({color:0xffd77b,emissive:0xffb33e,emissiveIntensity:.35}));
+      lantern.position.set(lx,1.88,4.42); g.add(lantern);
+    }
+    for (let i=0;i<5;i++) this.addBox(g, 2.65, .35+i*.13, -1.65+i*.12, 1.25, .1, .22, 0x8a603e);
 
     // Flower boxes give the house the lived-in, storybook look.
     for (const wx of [-2.25, 2.25]) {
@@ -321,14 +330,47 @@ class FarmGame {
   }
 
   addLake(x,z) {
-    const water = new THREE.Mesh(new THREE.CircleGeometry(12,48), new THREE.MeshStandardMaterial({color:0x56b9d1,roughness:.25,metalness:.08}));
-    water.rotation.x=-Math.PI/2; water.position.set(x,.04,z); water.scale.set(1.25,.78,1); this.scene.add(water);
-    const bank = new THREE.Mesh(new THREE.RingGeometry(11.6,13.2,48),this.mat(0xcab78b)); bank.rotation.x=-Math.PI/2; bank.position.set(x,.03,z); bank.scale.set(1.25,.78,1); this.scene.add(bank);
+    const waterGeo = new THREE.CircleGeometry(12, 72);
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x5bbfd0, roughness: .18, metalness: .12,
+      transparent: true, opacity: .94
+    });
+    const water = new THREE.Mesh(waterGeo, waterMat);
+    water.rotation.x = -Math.PI / 2; water.position.set(x, .05, z);
+    water.scale.set(1.25, .78, 1); water.receiveShadow = true; this.scene.add(water);
+
+    const bank = new THREE.Mesh(new THREE.RingGeometry(11.6, 13.2, 72), this.mat(0xd2bd91));
+    bank.rotation.x = -Math.PI / 2; bank.position.set(x, .035, z);
+    bank.scale.set(1.25, .78, 1); bank.receiveShadow = true; this.scene.add(bank);
+
+    // Low-cost animated ripples give the lake a gentle breeze-driven surface.
+    const ripples = [];
+    for (let i = 0; i < 4; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(.55, .72, 48),
+        new THREE.MeshBasicMaterial({ color: 0xe2fbf4, transparent: true, opacity: .25, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(x + (i % 2 ? 2.2 : -2.4), .075 + i * .001, z + (i - 1.5) * 1.3);
+      ring.scale.set(.7, .7, 1); this.scene.add(ring);
+      ripples.push({ mesh: ring, phase: i * 1.7 });
+    }
+    const position = water.geometry.attributes.position;
+    this.waterSurface = { mesh: water, base: position.array.slice(), ripples, x, z, time: 0 };
     this.addBox(this.scene,x+12,.35,z,9,.35,1.4,0x9a7046);
+    // Reeds along the lakeside.
+    for (let i = 0; i < 18; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const rx = x + Math.cos(angle) * (13 + Math.random() * 1.4);
+      const rz = z + Math.sin(angle) * (8 + Math.random() * 1.2);
+      const stem = this.addBox(this.scene, rx, .65, rz, .07, 1.2 + Math.random() * .5, .07, 0x72964a);
+      stem.rotation.z = (Math.random() - .5) * .32;
+      this.addSphere(this.scene, rx, 1.25, rz, .1, .32, .1, 0x8c7840, 7);
+    }
     this.addLabel(this.scene,x,1,z,'ОЗЕРО');
   }
 
-  addTree(x, z, scale = 1) {
+    addTree(x, z, scale = 1) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); this.scene.add(g);
     const trunkMat = this.mat(0x765039);
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.28, .42, 2.9, 8), trunkMat);
@@ -393,24 +435,53 @@ class FarmGame {
   }
 
   spawnAnimalModel(type,x,z) {
-    const g=new THREE.Group(); g.position.set(x,0,z); this.scene.add(g);
-    const white=type==='cow'||type==='sheep'||type==='duck'?0xf3eee2:0xe9c9a0;
-    this.addSphere(g,0,.8,0,.8,.58,.48,white,12);
-    this.addSphere(g,.55,1.18,.05,.38,.38,.34,white,12);
+    const g = new THREE.Group(); g.position.set(x,0,z); this.scene.add(g);
+    const bodyColor = type === 'cow' ? 0xf0eadf : type === 'sheep' ? 0xf5eee1 : type === 'duck' ? 0xe5bd59 : type === 'horse' ? 0x9d6943 : 0xf2d6ae;
+    const body = this.addSphere(g,0,.82,0,.78,.56,.48,bodyColor,14);
+    const headPivot = new THREE.Group(); headPivot.position.set(.5,1.15,.02); g.add(headPivot);
+    this.addSphere(headPivot,.12,.06,0,.34,.34,.3,bodyColor,12);
+    this.addSphere(headPivot,.28,-.04,.24,.2,.13,.1,type==='cow'?0xe6b8a9:0xe9a33e,10);
+    this.addSphere(headPivot,.3,.16,.27,.045,.045,.04,0x28251f,8);
     if(type==='cow') {
-      this.addSphere(g,-.1,.85,.39,.25,.24,.1,0x4a3c35);
-      for(const hx of [-.75,.75]) {this.addSphere(g,hx,1.5,.05,.1,.24,.1,0xe9ddc9);this.addSphere(g,hx,1.68,.05,.08,.08,.08,0x765037);}
+      this.addSphere(g,-.18,.92,.4,.27,.24,.09,0x4b4038,10);
+      this.addSphere(g,.12,.65,-.43,.22,.25,.08,0x4b4038,10);
+      for(const hx of [-.04,.42]) {
+        const horn=new THREE.Mesh(new THREE.ConeGeometry(.09,.42,8),this.mat(0xd8c9a9));
+        horn.position.set(hx,.46,-.02); horn.rotation.z=-.25; headPivot.add(horn);
+      }
+    }
+    if(type==='sheep') {
+      for(let i=0;i<9;i++) {
+        const a=i*Math.PI*2/9;
+        this.addSphere(g,Math.cos(a)*.46,1.05+Math.sin(a)*.2,Math.sin(a)*.34,.31,.32,.3,0xfff8ec,10);
+      }
+      this.addSphere(headPivot,.09,.31,0,.22,.22,.21,0xf0c9ad,10);
     }
     if(type==='chicken'||type==='duck') {
-      this.addSphere(g,.8,1.2,.2,.1,.1,.18,type==='duck'?0xe9a33e:0xf0a444);
-      this.addSphere(g,.62,1.3,.32,.045,.045,.045,0x25231f);
-      this.addSphere(g,.56,1.48,.02,.1,.2,.1,0xc84d42);
+      this.addSphere(g,-.15,.94,.38,.34,.2,.12,type==='duck'?0xd4a347:0xe8c6a0,10);
+      this.addSphere(g,.12,1.18,0,.1,.14,.1,0xc64e43,8);
+      this.addSphere(headPivot,.36,.0,.27,.12,.08,.17,type==='duck'?0xe99532:0xe7a342,8);
+      if(type==='duck') this.addSphere(g,-.55,.7,-.02,.16,.12,.28,0xffffff,9);
     }
-    for(const lx of [-.45,.42]) for(const lz of [-.25,.25]) this.addBox(g,lx,.28,lz,.13,.55,.13,0x806044);
-    this.animalMeshes.push({group:g,type,x,z,phase:Math.random()*7});
+    if(type==='horse') {
+      const neck=this.addBox(g,.48,1.24,0,.3,.9,.28,0x9d6943);
+      neck.rotation.z=-.28;
+      for(let i=0;i<7;i++) this.addSphere(g,.3+i*.06,1.55-i*.04,-.11,.07,.12,.08,0x48342b,7);
+    }
+    this.animalMeshes.push({group:g,type,x,z,phase:Math.random()*7,body,headPivot,legs:[],tail:null});
+    const animal=this.animalMeshes[this.animalMeshes.length-1];
+    // Four articulated legs. Their pivots swing in opposite pairs when the animal wanders.
+    for(const lx of [-.48,.42]) for(const lz of [-.28,.28]) {
+      const leg=new THREE.Group(); leg.position.set(lx,.58,lz); g.add(leg);
+      this.addBox(leg,0,-.27,0,.14,.58,.14,type==='duck'?0xe49a39:type==='chicken'?0xd49b40:0x806044);
+      animal.legs.push(leg);
+    }
+    const tail = this.addSphere(g,-.8,1.12,-.02,.12,.38,.12,type==='cow'?0x4b4038:0xb38a5d,8);
+    tail.rotation.z=-.45; animal.tail=tail;
+    return animal;
   }
 
-  createClouds() {
+    createClouds() {
     this.clouds=[];
     for(let i=0;i<12;i++){
       const g=new THREE.Group(); g.position.set((Math.random()-.5)*150,23+Math.random()*15,(Math.random()-.5)*130); this.scene.add(g);
@@ -489,21 +560,96 @@ class FarmGame {
   }
 
   createCropMesh(crop) {
-    const data=CROPS[crop.type]; if(!data) return;
-    const g=new THREE.Group(); g.position.set(crop.x,.2,crop.z); this.scene.add(g);
-    const stage=Math.min(3,Math.floor((Date.now()-crop.plantedAt)/(data.grow*1000/3)));
-    const height=[.18,.45,.8,1.15][stage] * (crop.giant?1.7:1);
-    const stem=this.addBox(g,0,height/2,0,.12,height,.12,0x4b963e);
-    const leaf=this.addSphere(g,.25,height*.6,0,.32,.12,.17,0x55a94a,8); leaf.rotation.z=-.3;
-    const leaf2=this.addSphere(g,-.24,height*.48,0,.3,.11,.17,0x65b451,8); leaf2.rotation.z=.3;
-    if(stage>=2) this.addSphere(g,0,height*.85,0,.23,.25,.23,data.color,10);
-    if(stage>=3) {
-      for(let i=0;i<3;i++){const fruit=this.addSphere(g,(i-1)*.28,height*.8+(i%2)*.16,.13,.2,.22,.2,data.color,10);}
+    const data = CROPS[crop.type]; if (!data) return;
+    const g = new THREE.Group(); g.position.set(crop.x, .17, crop.z); this.scene.add(g);
+    const stage = Math.min(3, Math.floor((Date.now() - crop.plantedAt) / (data.grow * 1000 / 3)));
+    const growth = [.34, .57, .81, 1][stage] * (crop.giant ? 1.65 : 1);
+    const leafGreen = [0x4e963f, 0x63ad4f, 0x78b95d];
+    const leaf = (x,y,z,sx,sy,sz,rot=0) => {
+      const m = this.addSphere(g,x,y,z,sx,sy,sz,leafGreen[(Math.floor((x+2)*3)+stage)%leafGreen.length],9);
+      m.rotation.z = rot; return m;
+    };
+    const fruit = (x,y,z,sx,sy,sz,color=data.color) => this.addSphere(g,x,y,z,sx,sy,sz,color,12);
+    const stem = (height=1.05) => this.addBox(g,0,height/2,0,.1,height,.1,0x438542);
+    const flowerHead = (color=0xf5c84f) => {
+      const center = fruit(0,1.05,0,.22,.2,.13,0x79502c);
+      for (let i=0;i<8;i++) {
+        const a=i*Math.PI/4;
+        const petal=fruit(Math.cos(a)*.27,1.05+Math.sin(a)*.27,0,.14,.24,.09,color);
+        petal.rotation.z=-a;
+      }
+    };
+    // Soil collar grounds every crop; the silhouette and produce differ by seed.
+    const soil = new THREE.Mesh(new THREE.CircleGeometry(.55,20), this.mat(0x765137));
+    soil.rotation.x=-Math.PI/2; soil.position.y=.015; g.add(soil);
+
+    switch (crop.type) {
+      case 'wheat':
+        for(let stalk=0;stalk<5;stalk++) {
+          const x=(stalk-2)*.17, h=.55+stalk*.08;
+          const s=this.addBox(g,x,h*.45,0,.055,h,.055,0x649846);
+          s.rotation.z=(stalk-2)*.05;
+          for(let side of [-1,1]) {
+            const blade=leaf(x+side*.12,h*.43,0,.22,.055,.09,side*.4);
+          }
+          if(stage>=2) {
+            const ear=fruit(x,h+.16,0,.1,.28,.1,0xe3bd55);
+            for(let k=0;k<4;k++) fruit(x+(k%2?-.08:.08),h+.06-k*.07,.04,.07,.11,.07,0xe9ca69);
+          }
+        }
+        break;
+      case 'corn':
+        stem(1.25);
+        leaf(.28,.35,0,.43,.09,.16,-.45); leaf(-.3,.62,0,.45,.09,.16,.42);
+        leaf(.28,.88,0,.42,.09,.15,-.35); leaf(-.3,1.08,0,.38,.08,.14,.35);
+        if(stage>=2) fruit(.18,.67,.16,.2,.46,.2,0xe8c24f);
+        if(stage>=3) for(let k=0;k<8;k++) fruit(.18+(k%2)*.08,.38+Math.floor(k/2)*.09,.31,.055,.065,.055,0xf5d66b);
+        break;
+      case 'carrot':
+        stem(.62);
+        for(let i=0;i<7;i++) { const a=i*Math.PI*2/7; leaf(Math.cos(a)*.24,.55+Math.random()*.25,Math.sin(a)*.2,.11,.34,.1,(Math.random()-.5)*.8); }
+        if(stage>=2) {
+          const root=new THREE.Mesh(new THREE.ConeGeometry(.25,.78,10),this.mat(0xef8736));
+          root.position.set(0,-.12,.02); root.rotation.x=Math.PI; g.add(root);
+          this.addBox(g,0,.05,.02,.08,.16,.08,0x4d873e);
+        }
+        break;
+      case 'potato':
+        stem(.65); leaf(.28,.48,0,.33,.13,.2,-.4); leaf(-.28,.55,0,.34,.13,.2,.4);
+        leaf(0,.82,.22,.28,.13,.19,0);
+        if(stage>=2) for(let i=0;i<3;i++) fruit((i-1)*.25,.04,.16,.22,.15,.16,0xc39a68);
+        break;
+      case 'tomato':
+        stem(1.0); leaf(.25,.45,0,.38,.12,.19,-.4); leaf(-.27,.68,.02,.38,.12,.19,.4);
+        leaf(.18,.92,0,.34,.1,.17,-.35);
+        if(stage>=2) fruit(.14,.55,.25,.25,.24,.22,0xe24b3c);
+        if(stage>=3) {fruit(-.22,.75,.19,.22,.21,.2,0xe94e3d);fruit(.33,.9,0,.2,.2,.2,0xd93f38);}
+        break;
+      case 'strawberry':
+        stem(.45);
+        for(let i=0;i<5;i++){const a=i*Math.PI*2/5;leaf(Math.cos(a)*.3,.34,Math.sin(a)*.25,.2,.07,.13,Math.cos(a));}
+        if(stage>=2) for(let i=0;i<3;i++) fruit((i-1)*.22,.12,.18,.13,.2,.13,0xe94e69);
+        if(stage>=3) for(let i=0;i<3;i++) fruit((i-1)*.22,.12,.18,.035,.035,.035,0xffe6a1);
+        break;
+      case 'pumpkin':
+        stem(.28); leaf(.35,.25,0,.38,.08,.24,-.25); leaf(-.3,.25,.08,.35,.08,.23,.35);
+        if(stage>=2) {
+          const p=fruit(0,.24,0,.58,.48,.56,0xe98b34);
+          p.rotation.y=.3;
+          for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const rib=fruit(Math.cos(a)*.37,.25,Math.sin(a)*.37,.1,.42,.1,0xd9772d);}
+        }
+        break;
+      case 'sunflower':
+        stem(1.3); leaf(.32,.45,0,.42,.09,.18,-.4); leaf(-.3,.75,0,.4,.09,.18,.4);
+        if(stage>=2) flowerHead();
+        if(stage>=3) fruit(0,1.05,.08,.13,.13,.1,0x4f3725);
+        break;
     }
+    g.scale.setScalar(growth);
     this.cropMeshes.set(crop.id,{group:g,stage});
   }
 
-  updateCropVisuals() {
+    updateCropVisuals() {
     for(const crop of this.state.crops) {
       const data=CROPS[crop.type], stage=Math.min(3,Math.floor((Date.now()-crop.plantedAt)/(data.grow*1000/3)));
       const entry=this.cropMeshes.get(crop.id);
@@ -731,7 +877,32 @@ class FarmGame {
     const sky=new THREE.Color().setHSL(.56,.5,.28+daylight*.32);this.scene.background=sky;this.scene.fog.color.copy(sky);
     this.sun.position.set(-35*Math.cos(this.dayTime*Math.PI*2),25+daylight*45,25*Math.sin(this.dayTime*Math.PI*2));
     this.clouds.forEach(c=>{c.position.x+=dt*.35;if(c.position.x>90)c.position.x=-90;});
-    this.animalMeshes.forEach(a=>{a.phase+=dt; a.group.position.x=a.x+Math.sin(a.phase*.45)*.55;a.group.position.z=a.z+Math.cos(a.phase*.3)*.4;a.group.rotation.y=Math.sin(a.phase*.4)*.3;});
+    this.animalMeshes.forEach(a=>{
+      a.phase += dt;
+      const moving = Math.sin(a.phase * .45);
+      a.group.position.x = a.x + moving * .55;
+      a.group.position.z = a.z + Math.cos(a.phase * .3) * .4;
+      a.group.rotation.y = Math.sin(a.phase * .4) * .3;
+      a.body.position.y = .82 + Math.abs(Math.sin(a.phase * 2.2)) * .035;
+      a.headPivot.rotation.z = Math.sin(a.phase * 1.3) * .07;
+      a.legs.forEach((leg,i)=>{ leg.rotation.x = Math.sin(a.phase * 3 + (i % 2) * Math.PI) * .32; });
+      if(a.tail) a.tail.rotation.z = -.45 + Math.sin(a.phase * 2.5) * .18;
+    });
+    if (this.waterSurface) {
+      const w = this.waterSurface; w.time += dt;
+      const attr = w.mesh.geometry.attributes.position;
+      for (let i=0;i<attr.count;i++) {
+        const x=w.base[i*3], y=w.base[i*3+1];
+        const radius=Math.sqrt(x*x+y*y);
+        attr.setZ(i, Math.sin(x*.72+w.time*1.35)*.035 + Math.cos(y*.55-w.time)*.026 + Math.sin(radius*.8-w.time*1.6)*.018);
+      }
+      attr.needsUpdate=true; w.mesh.geometry.computeVertexNormals();
+      w.ripples.forEach(r=>{
+        const t=(w.time*.16+r.phase*.37)%1;
+        r.mesh.scale.setScalar(.45+t*1.9);
+        r.mesh.material.opacity=(1-t)*.22;
+      });
+    }
     this.updatePlayer(dt);
     this.updateCropVisuals();
     this.updateCamera();
