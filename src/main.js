@@ -381,30 +381,40 @@ class FarmGame {
     this.interactables.push({x,z,radius:5,type:'house',label});
   }
 
-    addBarn(x, z) {
-    const g = new THREE.Group(); g.position.set(x, 0, z); this.scene.add(g);
-    this.addBox(g, 0, 2.25, 0, 10, 4.5, 7.2, 0xb94f42, { shadow: true });
-    // Barn siding and contrasting corner timbers.
-    for (let y = .4; y < 4.4; y += .48) this.addBox(g, 0, y, 3.64, 9.9, .045, .045, 0xe4b0a0);
-    for (const px of [-4.85, 4.85]) this.addBox(g, px, 2.25, 3.66, .22, 4.55, .18, 0x713e35);
-    // Gabled twin roof.
-    for (const side of [-1, 1]) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(10.9, .26, 4.15), this.mat(0x713f36));
-      panel.position.set(0, 5.05, side * 1.55); panel.rotation.x = side * .53; panel.castShadow = true; g.add(panel);
-      for (let row = 0; row < 6; row++) {
-        const seam = this.addBox(g, 0, 5.0 - row * .26, side * (.2 + row * .55), 10.85, .035, .05, 0x8c5142);
-        seam.rotation.x = side * .53;
+    addBarn(x,z) {
+    const g=new THREE.Group();g.position.set(x,0,z);this.scene.add(g);
+    const barnMap=this.woodTexture.clone();barnMap.repeat.set(2,2);
+    const wallMat=new THREE.MeshStandardMaterial({map:barnMap,color:0xb94f42,roughness:.96});
+    const walls=new THREE.Mesh(new THREE.BoxGeometry(10,4.5,7.2),wallMat);
+    walls.position.y=2.25;walls.castShadow=true;walls.receiveShadow=true;g.add(walls);
+    for(let y=.4;y<4.4;y+=.48)this.addBox(g,0,y,3.64,9.95,.055,.05,y%0.96<.48?0xd98b75:0x9b483d);
+    for(const px of [-4.85,4.85])this.addBox(g,px,2.25,3.7,.22,4.55,.18,0x713e35);
+    // Steep red tiled roof, ridge and exposed gable timbers.
+    const timber=new THREE.MeshStandardMaterial({map:this.woodTexture,color:0xffffff,roughness:.9});
+    for(const side of [-1,1]){
+      const map=this.roofTexture.clone();map.repeat.set(2.4,1.5);
+      const panel=new THREE.Mesh(new THREE.BoxGeometry(10.9,.26,4.15),new THREE.MeshStandardMaterial({map,color:0xffffff,roughness:.91}));
+      panel.position.set(0,5.05,side*1.55);panel.rotation.x=side*.53;panel.castShadow=true;panel.receiveShadow=true;g.add(panel);
+      for(let row=0;row<6;row++){
+        this.addBeam([-5.25,5-row*.26,side*(.2+row*.55)],[5.25,5-row*.26,side*(.2+row*.55)],.026,timber,g);
       }
     }
-    this.addBox(g, 0, 1.58, 3.72, 4.1, 3.15, .16, 0xf3dfbd);
-    this.addBox(g, 0, 1.58, 3.83, .18, 3.1, .08, 0xb94f42);
-    for (const side of [-1, 1]) this.addBox(g, side * 2.18, 1.58, 3.83, .18, 3.1, .08, 0xb94f42);
-    this.addBox(g, 0, 3.2, 3.85, 4.5, .18, .1, 0x713f36);
-    this.addLabel(g, 0, 6.7, 0, 'АМБАР');
-    this.interactables.push({ x, z, radius: 7, type: 'barn', label: 'Амбар' });
+    this.addBeam([-5.2,5.05,0],[5.2,5.05,0],.13,timber,g);
+    this.addBox(g,0,1.58,3.72,4.1,3.15,.16,0xf3dfbd);
+    this.addBox(g,0,1.58,3.83,.18,3.1,.08,0xb94f42);
+    for(const side of [-1,1])this.addBox(g,side*2.18,1.58,3.83,.18,3.1,.08,0xb94f42);
+    this.addBox(g,0,3.2,3.85,4.5,.18,.1,0x713f36);
+    // Small loft window and hay bales make the barn feel lived in.
+    this.addBox(g,0,4.15,3.68,1.15,.72,.12,0x713e35);
+    this.addBox(g,0,4.15,3.76,.84,.48,.06,0x91c1c6);
+    for(let i=0;i<4;i++){
+      const bale=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.8,10),this.mat(0xd3ad62));
+      bale.rotation.z=Math.PI/2;bale.position.set(-2.2+i*1.1,.43,-1.2);g.add(bale);
+    }
+    this.interactables.push({x,z,radius:7,type:'barn',label:'Амбар'});
   }
 
-  addShed(x, z) {
+    addShed(x, z) {
     this.addHouse(x, z, 0xd8c49a, 0x526d7d, 0.72, 'ГАРАЖ');
     this.interactables.push({ x, z, radius: 5, type: 'garage', label: 'Гараж' });
   }
@@ -476,31 +486,41 @@ class FarmGame {
     this.addLabel(this.scene,x,1,z,'ОЗЕРО');
   }
 
-    addTree(x, z, scale = 1) {
-    const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); this.scene.add(g);
-    const trunkMat = this.mat(0x765039);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.28, .42, 2.9, 8), trunkMat);
-    trunk.position.y = 1.35; trunk.castShadow = true; g.add(trunk);
-    // Branches and a layered, irregular canopy instead of three identical spheres.
-    for (let i = 0; i < 4; i++) {
-      const branch = new THREE.Mesh(new THREE.CylinderGeometry(.07, .16, 1.6, 6), trunkMat);
-      branch.position.set(Math.cos(i * Math.PI / 2) * .55, 2.45, Math.sin(i * Math.PI / 2) * .55);
-      branch.rotation.z = Math.cos(i * Math.PI / 2) * -.55;
-      branch.rotation.x = Math.sin(i * Math.PI / 2) * .55; branch.castShadow = true; g.add(branch);
+    addTree(x,z,scale=1) {
+    const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(scale);this.scene.add(g);
+    const trunkMat=this.mat(0x765039);
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.3,.48,3.1,10),trunkMat);
+    trunk.position.y=1.42;trunk.castShadow=true;trunk.receiveShadow=true;g.add(trunk);
+    for(let i=0;i<3;i++){
+      const angle=i*Math.PI*2/3;
+      const branch=new THREE.Mesh(new THREE.CylinderGeometry(.07,.17,1.8,7),trunkMat);
+      branch.position.set(Math.cos(angle)*.48,2.45,Math.sin(angle)*.48);
+      branch.rotation.z=Math.cos(angle)*-.48;branch.rotation.x=Math.sin(angle)*.48;branch.castShadow=true;g.add(branch);
     }
-    const greens = [0x367e45, 0x478f4d, 0x5ca654, 0x73b45d];
-    for (let i = 0; i < 11; i++) {
-      const angle = i * 2.399, ring = i < 7 ? 1.0 : .42;
-      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(.95 + Math.random() * .48, 1), this.mat(greens[i % greens.length]));
-      leaf.position.set(Math.cos(angle) * ring, 3.0 + (i % 4) * .38, Math.sin(angle) * ring);
-      leaf.scale.set(1.05, .85 + Math.random() * .4, 1.0); leaf.castShadow = true; leaf.receiveShadow = true; g.add(leaf);
+    // A softly irregular, vertex-coloured canopy reads as foliage rather than a stack of toy spheres.
+    const geo=new THREE.SphereGeometry(1.8,24,18);
+    const p=geo.attributes.position;
+    const colors=[];
+    for(let i=0;i<p.count;i++){
+      const x0=p.getX(i),y0=p.getY(i),z0=p.getZ(i);
+      const ripple=1+.055*Math.sin(x0*8+z0*5)*Math.cos(y0*7+z0*3);
+      p.setXYZ(i,x0*ripple,y0*ripple,z0*ripple);
+      const shade=THREE.MathUtils.clamp(.56+y0*.15+Math.sin(x0*9+z0*7)*.07,.3,.85);
+      const c=new THREE.Color().setHSL(.31+Math.sin(z0*4)*.012,.43,shade*.52);
+      colors.push(c.r,c.g,c.b);
     }
-    // A soft collar of undergrowth helps the tree sit naturally in the meadow.
-    this.addSphere(g, 0, .13, 0, 1.05, .16, 1.05, 0x679d50, 9);
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+    const crown=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
+    crown.position.set(0,3.55,0);crown.scale.set(1.05,.95,1);crown.castShadow=true;crown.receiveShadow=true;g.add(crown);
+    for(const side of [-1,1]){
+      const lobe=new THREE.Mesh(new THREE.SphereGeometry(1.02,16,12),this.mat(side<0?0x43894b:0x5ba354));
+      lobe.position.set(side*.92,3.0,.22);lobe.scale.set(1.05,.88,1);lobe.castShadow=true;g.add(lobe);
+    }
+    this.addSphere(g,0,.13,0,1.08,.16,1.08,0x679d50,10);
     return g;
   }
 
-  createOrchard(x,z) {
+    createOrchard(x,z) {
     for(let r=0;r<3;r++) for(let c=0;c<4;c++){
       const tx=x+c*5, tz=z+r*5; this.addTree(tx,tz,.9);
       const fruitColor=[0xd8483f,0xe5bc4e,0x7951a5][(r+c)%3];
@@ -510,13 +530,15 @@ class FarmGame {
   }
 
   createForest() {
-    for(let i=0;i<95;i++){
-      const angle=Math.random()*Math.PI*2, radius=52+Math.random()*27;
-      this.addTree(Math.cos(angle)*radius,Math.sin(angle)*radius,.7+Math.random()*.75);
+    // Layered tree line surrounding the playable clearing.
+    for(let i=0;i<48;i++){
+      const angle=Math.random()*Math.PI*2;
+      const radius=54+Math.random()*24;
+      this.addTree(Math.cos(angle)*radius,Math.sin(angle)*radius,.78+Math.random()*.55);
     }
   }
 
-  createVillage() {
+    createVillage() {
     const positions=[[-48,-31],[-56,-22],[-47,-12],[-59,-4],[-44,0]];
     positions.forEach((p,i)=>this.addHouse(p[0],p[1],[0xe3caa5,0xd7d8bd,0xe7c69b][i%3],[0x9c5e44,0x526d7d,0x7d6346][i%3],.65,'ДЕРЕВНЯ'));
     this.addBox(this.scene,-51,.05,-17,2,.1,45,0xc3a77c);
